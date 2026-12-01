@@ -43712,15 +43712,6 @@
       },
       {
         "type": "paragraph",
-        "segments": [
-          {
-            "type": "text",
-            "text": "Dla misji 20-100 zachowano dwa pomiary. Znak \"-\" oznacza brak danych; w pierwszej kolumnie LVL nie podano w materiale."
-          }
-        ]
-      },
-      {
-        "type": "paragraph",
         "align": "center",
         "segments": [
           {
