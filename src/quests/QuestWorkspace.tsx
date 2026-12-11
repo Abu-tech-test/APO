@@ -90,6 +90,9 @@ type QuestGuide = {
 };
 
 const questGuides = questData as QuestGuide[];
+const sortedQuestGuides = [...questGuides].sort((left, right) =>
+  left.title.localeCompare(right.title, "pl", { sensitivity: "base" }),
+);
 const QUESTS_PER_PAGE = 10;
 const listMarker = /^\s*[-*•]\s+/;
 
@@ -206,7 +209,13 @@ function renderQuestSegments(segments: QuestParagraph["segments"]) {
   });
 }
 
-function renderQuestBlocks(blocks: QuestBlock[], keyPrefix: string) {
+function renderQuestBlocks(
+  blocks: QuestBlock[],
+  keyPrefix: string,
+  showAllSpoilers: boolean,
+  openSpoilerKeys: Set<string>,
+  onSpoilerToggle: (key: string, open: boolean) => void,
+) {
   return getQuestRenderBlocks(blocks).map((block, blockIndex) => {
     const key = `${keyPrefix}-${blockIndex}`;
 
@@ -225,7 +234,13 @@ function renderQuestBlocks(blocks: QuestBlock[], keyPrefix: string) {
         <ol className="quest-ordered-list" key={key}>
           {block.items.map((item, itemIndex) => (
             <li key={itemIndex}>
-              {renderQuestBlocks(item.blocks, `${key}-${itemIndex}`)}
+              {renderQuestBlocks(
+                item.blocks,
+                `${key}-${itemIndex}`,
+                showAllSpoilers,
+                openSpoilerKeys,
+                onSpoilerToggle,
+              )}
             </li>
           ))}
         </ol>
@@ -294,7 +309,21 @@ function renderQuestBlocks(blocks: QuestBlock[], keyPrefix: string) {
 
     if (block.type === "spoiler") {
       return (
-        <details className="quest-spoiler" key={key}>
+        <details
+          className="quest-spoiler"
+          key={key}
+          onToggle={(event) => {
+            if (showAllSpoilers) {
+              if (!event.currentTarget.open) {
+                event.currentTarget.open = true;
+              }
+              return;
+            }
+
+            onSpoilerToggle(key, event.currentTarget.open);
+          }}
+          open={showAllSpoilers || openSpoilerKeys.has(key)}
+        >
           <summary>
             <span className="quest-spoiler-show">
               Show spoiler{block.title ? `: ${block.title}` : ""}
@@ -304,7 +333,13 @@ function renderQuestBlocks(blocks: QuestBlock[], keyPrefix: string) {
             </span>
           </summary>
           <div className="quest-spoiler-content">
-            {renderQuestBlocks(block.blocks, key)}
+            {renderQuestBlocks(
+              block.blocks,
+              key,
+              showAllSpoilers,
+              openSpoilerKeys,
+              onSpoilerToggle,
+            )}
           </div>
         </details>
       );
@@ -376,15 +411,19 @@ export default function QuestWorkspace({
 }) {
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
+  const [showAllSpoilers, setShowAllSpoilers] = useState(false);
+  const [openSpoilerKeys, setOpenSpoilerKeys] = useState<Set<string>>(
+    () => new Set(),
+  );
   const [selectedQuestId, setSelectedQuestId] = useState(
     initialQuestId || questGuides[0]?.id || "",
   );
   const normalizedQuery = query.trim().toLocaleLowerCase("pl");
   const filteredQuests = normalizedQuery
-    ? questGuides.filter((quest) =>
+    ? sortedQuestGuides.filter((quest) =>
         getQuestSearchText(quest).includes(normalizedQuery),
       )
-    : questGuides;
+    : sortedQuestGuides;
   const pageCount = Math.max(1, Math.ceil(filteredQuests.length / QUESTS_PER_PAGE));
   const safePage = Math.min(page, pageCount);
   const visibleQuests = filteredQuests.slice(
@@ -394,6 +433,17 @@ export default function QuestWorkspace({
   const selectedQuest =
     filteredQuests.find((quest) => quest.id === selectedQuestId) ??
     filteredQuests[0];
+  const handleSpoilerToggle = (key: string, open: boolean) => {
+    setOpenSpoilerKeys((current) => {
+      const next = new Set(current);
+      if (open) {
+        next.add(key);
+      } else {
+        next.delete(key);
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     setPage(1);
@@ -428,13 +478,27 @@ export default function QuestWorkspace({
             value={query}
           />
         </label>
+        <label className="quest-spoiler-toggle">
+          <input
+            checked={showAllSpoilers}
+            onChange={(event) => {
+              setShowAllSpoilers(event.target.checked);
+              setOpenSpoilerKeys(new Set());
+            }}
+            type="checkbox"
+          />
+          <span>Rozwiń wszystkie spoilery</span>
+        </label>
         <div className="entry-list">
           {visibleQuests.map((quest) => (
             <button
               aria-pressed={selectedQuest?.id === quest.id}
               className={`entry quest-entry${selectedQuest?.id === quest.id ? " selected" : ""}`}
               key={quest.id}
-              onClick={() => setSelectedQuestId(quest.id)}
+              onClick={() => {
+                setSelectedQuestId(quest.id);
+                setOpenSpoilerKeys(new Set());
+              }}
               type="button"
             >
               <span aria-hidden="true" className="entry-icon quest-icon">
@@ -485,7 +549,13 @@ export default function QuestWorkspace({
             </p>
           </header>
           <div className={`quest-content quest-content-${selectedQuest.id}`}>
-            {renderQuestBlocks(selectedQuest.blocks, selectedQuest.id)}
+            {renderQuestBlocks(
+              selectedQuest.blocks,
+              selectedQuest.id,
+              showAllSpoilers,
+              openSpoilerKeys,
+              handleSpoilerToggle,
+            )}
           </div>
         </article>
       ) : (
